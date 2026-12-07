@@ -10,9 +10,23 @@ package skimmer where version := v!"0.1.0"
 @[default_target] lean_lib Skimmer where
   leanOptions := #[⟨`experimental.module, true⟩]
 
+/-- The toolchain's `libLake_shared`, whose `deps` are the core shared libraries
+(`libleanshared`, …, `libInit_shared`). -/
+target lakeSharedDynlib : Dynlib := return .pure (← getLakeSharedDynlib)
+
 @[default_target] lean_exe applyTryThisExe where
   root := `Skimmer.Working.ApplyTryThis
   supportInterpreter := true
+  /- Link against the toolchain's shared Lean libraries (as the `lake` binary does) instead of
+  statically. A module's setup may list plugins (e.g. the toolchain's `libLake_shared`, or
+  precompiled libraries of its imports), which `runFrontend` loads. These link against
+  `libleanshared`; loading them into an exe that carries its own static copy of Lean puts two
+  Lean runtimes in one process, and the exe segfaults (exit 139).
+  `lean_exe` has no option for this outside Windows (`LeanExe.sharedLean`). But Lake places
+  `moreLinkLibs` (with their `deps`) before its static `-lInit … -lLake` in the link line, so
+  the static archives contribute nothing. At runtime the exe finds these libraries via the
+  library path Lake sets (`lake env`, `envSpawnArgs`). -/
+  moreLinkLibs := #[lakeSharedDynlib]
   leanOptions := #[⟨`experimental.module, true⟩]
 
 open Lean hiding Module
